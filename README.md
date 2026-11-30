@@ -100,7 +100,15 @@ public final class ActionLog {
 
 ## Configuration
 
-Fichier `config.yml`, généré au premier lancement.
+Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'ouvrir :
+
+<pre>
+plugins/SHLogs/
+├── <a href="src/main/resources/config.yml">config.yml</a>
+└── <a href="src/main/resources/messages.yml">messages.yml</a>
+</pre>
+
+Options de `config.yml` :
 
 | Option | Description |
 |---|---|
@@ -116,10 +124,10 @@ Fichier `config.yml`, généré au premier lancement.
 Java 25 et Maven :
 
 ```bash
-mvn clean install
+mvn clean package
 ```
 
-Le jar est généré dans `target/`.
+Le jar est généré dans `target/`. `mvn install` l'ajoute aussi au dépôt Maven local, pour s'en servir comme dépendance (voir API).
 
 ---
 
