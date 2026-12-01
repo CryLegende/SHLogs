@@ -36,5 +36,8 @@ max-pending-lines: 100000
 # Secondes laissées aux écritures en attente pendant l'arrêt du serveur.
 shutdown-timeout-seconds: 5
 
-# Nombre maximal de lignes affichées par /shlogs tail (10 par défaut quand le nombre n'est pas donné).
+# Nombre maximal de lignes affichées par /shlogs tail.
 tail-max-lines: 20
+
+# Nombre de lignes affichées par /shlogs tail quand le nombre n'est pas donné.
+tail-default-lines: 10

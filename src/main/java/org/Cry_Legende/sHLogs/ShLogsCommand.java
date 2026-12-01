@@ -1,7 +1,6 @@
 package org.Cry_Legende.sHLogs;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -106,23 +105,23 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
     private void sendUsage(CommandSender sender) {
         List<String> forms = new ArrayList<>();
         if (sender.hasPermission(PERMISSION_USE)) {
-            forms.add("<dossier> <fichier> <message>");
+            forms.add(plugin.message("usage-forms.write"));
         }
         if (sender.hasPermission(PERMISSION_RELOAD)) {
-            forms.add("reload");
+            forms.add(plugin.message("usage-forms.reload"));
         }
         if (sender.hasPermission(PERMISSION_LIST)) {
-            forms.add("list [dossier]");
+            forms.add(plugin.message("usage-forms.list"));
         }
         if (sender.hasPermission(PERMISSION_TAIL)) {
-            forms.add("tail <dossier> <fichier> [lignes]");
+            forms.add(plugin.message("usage-forms.tail"));
         }
         if (forms.isEmpty()) {
             sender.sendMessage(plugin.message("no-permission"));
             return;
         }
         sender.sendMessage(plugin.message("usage-list").replace("%subcommands%",
-                ChatColor.translateAlternateColorCodes('&', String.join(" &8|&7 ", forms))));
+                String.join(plugin.message("usage-forms.separator"), forms)));
     }
 
     /** /shlogs list [dossier] : dossiers de logs, ou fichiers du mois en cours d'un dossier. */
@@ -177,7 +176,7 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
                         }
                         try {
                             lines.add(plugin.message("list-file-line").replace("%file%", name)
-                                    .replace("%size%", size(Files.size(path))));
+                                    .replace("%size%", size(Files.size(path), plugin)));
                         } catch (IOException ignored) {
                             // fichier supprimé entre-temps : il n'apparaît pas
                         }
@@ -188,14 +187,14 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
         return lines;
     }
 
-    private static String size(long bytes) {
+    private static String size(long bytes, SHLogs plugin) {
         if (bytes < 1024) {
-            return bytes + " o";
+            return bytes + " " + plugin.message("size-units.bytes");
         }
         if (bytes < 1024 * 1024) {
-            return String.format(Locale.ROOT, "%.1f Kio", bytes / 1024.0);
+            return String.format(Locale.ROOT, "%.1f", bytes / 1024.0) + " " + plugin.message("size-units.kib");
         }
-        return String.format(Locale.ROOT, "%.1f Mio", bytes / (1024.0 * 1024.0));
+        return String.format(Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0)) + " " + plugin.message("size-units.mib");
     }
 
     /** /shlogs tail <dossier> <fichier> [lignes] : dernières lignes du fichier du mois en cours. */
@@ -204,8 +203,8 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(plugin.message("invalid-name"));
             return;
         }
-        int max = Math.max(1, plugin.getConfig().getInt("tail-max-lines", DEFAULT_TAIL_MAX));
-        int wanted = DEFAULT_TAIL_LINES;
+        int max = Math.max(1, plugin.settings().getInt("tail-max-lines", DEFAULT_TAIL_MAX));
+        int wanted = plugin.settings().getInt("tail-default-lines", DEFAULT_TAIL_LINES);
         if (linesArgument != null) {
             try {
                 wanted = Integer.parseInt(linesArgument);

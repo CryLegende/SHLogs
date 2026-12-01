@@ -46,7 +46,7 @@ public final class LogWriter {
 
     LogWriter(SHLogs plugin) {
         this.plugin = plugin;
-        configure(plugin.getConfig());
+        configure(plugin.settings());
         thread = new Thread(this::run, "SHLogs-writer");
         thread.setDaemon(true);
         thread.start();

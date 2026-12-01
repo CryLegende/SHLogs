@@ -4,6 +4,14 @@
 
 usage: "&7&l« &c&lSH &8&l» &7Usage : &c/shlogs <dossier> <fichier> <message>&7."
 usage-list: "&7&l« &c&lSH &8&l» &7Usage : &c/shlogs &7%subcommands%&7."
+# Formes de la commande insérées dans %subcommands%, selon les permissions de celui qui l'a tapée.
+usage-forms:
+  write: "<dossier> <fichier> <message>"
+  reload: "reload"
+  list: "list [dossier]"
+  tail: "tail <dossier> <fichier> [lignes]"
+  # Placé entre deux formes.
+  separator: " &8|&7 "
 no-permission: "&7&l« &c&lSH &8&l» &7Vous n'avez pas la &cpermission &7d'utiliser cette commande."
 invalid-name: "&7&l« &c&lSH &8&l» &7Nom de &cdossier &7ou de &cfichier &7invalide."
 not-written: "&7&l« &c&lSH &8&l» &7La ligne n'a pas pu être &cajoutée&7."
@@ -16,6 +24,11 @@ list-files: "&7&l« &e&lSH &8&l» &7Fichiers de &e%folder% &7pour &e%month% &7(&
 list-file-line: "&8• &e%file% &8(&7%size%&8)"
 list-empty: "&7&l« &e&lSH &8&l» &7Aucun log pour le moment."
 list-folder-empty: "&7&l« &e&lSH &8&l» &7Aucun fichier de &e%folder% &7pour &e%month%&7."
+# Unités de la taille des fichiers dans %size%.
+size-units:
+  bytes: "o"
+  kib: "Kio"
+  mib: "Mio"
 
 tail-header: "&7&l« &e&lSH &8&l» &e%file% &7(&e%count% &7dernières lignes) :"
 tail-line: "&8• &7%line%"

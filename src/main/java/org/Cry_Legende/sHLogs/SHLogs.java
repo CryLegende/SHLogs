@@ -8,7 +8,6 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -20,15 +19,13 @@ public class SHLogs extends JavaPlugin {
     private static final String MESSAGES_FILE = "messages.yml";
 
     private LogWriter writer;
+    private volatile YamlConfiguration settings;
     private volatile YamlConfiguration messages;
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
-        if (!new File(getDataFolder(), MESSAGES_FILE).exists()) {
-            saveResource(MESSAGES_FILE, false);
-        }
-        messages = readMessages(new File(getDataFolder(), MESSAGES_FILE));
+        settings = readAtStartup(CONFIG_FILE);
+        messages = readAtStartup(MESSAGES_FILE);
 
         writer = new LogWriter(this);
         SHLogsAPI.bind(writer);
@@ -43,71 +40,79 @@ public class SHLogs extends JavaPlugin {
     public void onDisable() {
         SHLogsAPI.bind(null);
         if (writer != null) {
-            writer.stop(getConfig().getLong("shutdown-timeout-seconds", 5L));
+            writer.stop(settings.getLong("shutdown-timeout-seconds", 5L));
         }
     }
 
     /**
-     * Relit config.yml et messages.yml. Un fichier au YAML invalide est refusé avant toute application : l'ancienne
-     * configuration reste en mémoire et l'expéditeur reçoit le nom du fichier et l'erreur. Les fichiers de logs ne
-     * sont jamais touchés.
+     * Relit config.yml et messages.yml, en y ajoutant les options nouvelles du jar. Un fichier au YAML invalide est
+     * refusé avant toute application : l'ancienne configuration reste en mémoire et l'expéditeur reçoit le nom du
+     * fichier et l'erreur. Les fichiers de logs ne sont jamais touchés.
      *
      * @return vrai si tout a été rechargé
      */
     boolean reload(CommandSender sender) {
-        YamlConfiguration newMessages = parse(sender, CONFIG_FILE);
+        YamlConfiguration newSettings = parse(sender, CONFIG_FILE);
+        if (newSettings == null) {
+            return false;
+        }
+        YamlConfiguration newMessages = parse(sender, MESSAGES_FILE);
         if (newMessages == null) {
             return false;
         }
-        newMessages = parse(sender, MESSAGES_FILE);
-        if (newMessages == null) {
-            return false;
-        }
-        reloadConfig();
-        messages = withDefaults(newMessages);
-        writer.configure(getConfig());
+        settings = newSettings;
+        messages = newMessages;
+        writer.configure(newSettings);
         return true;
     }
 
     /** Lit un fichier du plugin sans rien appliquer ; en cas d'erreur, prévient l'expéditeur et renvoie null. */
     private YamlConfiguration parse(CommandSender sender, String name) {
-        YamlConfiguration yaml = new YamlConfiguration();
         try {
-            yaml.load(new File(getDataFolder(), name));
-            return yaml;
+            return FichierConfig.charger(this, name);
         } catch (IOException | InvalidConfigurationException e) {
-            getLogger().severe("Rechargement annulé, " + name + " est invalide : " + e.getMessage());
-            sender.sendMessage(message("reload-failed").replace("%file%", name).replace("%error%", firstLine(e)));
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            getLogger().severe("Rechargement annulé, " + name + " est invalide : " + cause.getMessage());
+            sender.sendMessage(message("reload-failed").replace("%file%", name).replace("%error%", firstLine(cause)));
             return null;
         }
     }
 
-    private static String firstLine(Exception e) {
+    /** Au démarrage, un fichier illisible n'empêche pas le plugin de tourner : les valeurs du jar s'appliquent. */
+    private YamlConfiguration readAtStartup(String name) {
+        try {
+            return FichierConfig.charger(this, name);
+        } catch (IOException | InvalidConfigurationException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            getLogger().severe(name + " est invalide, les valeurs du jar s'appliquent : " + cause.getMessage());
+            YamlConfiguration fallback = new YamlConfiguration();
+            try (Reader defaults = new InputStreamReader(getResource(name), StandardCharsets.UTF_8)) {
+                fallback.setDefaults(YamlConfiguration.loadConfiguration(defaults));
+            } catch (IOException | RuntimeException ignored) {
+                // jar illisible : chaque option garde la valeur écrite dans le code
+            }
+            return fallback;
+        }
+    }
+
+    private static String firstLine(Throwable e) {
         String text = String.valueOf(e.getMessage()).strip();
         int end = text.indexOf('\n');
         String line = end < 0 ? text : text.substring(0, end).strip();
         return line.length() > 160 ? line.substring(0, 160) + "..." : line;
     }
 
-    private YamlConfiguration readMessages(File file) {
-        return withDefaults(YamlConfiguration.loadConfiguration(file));
-    }
-
-    /** Les clés absentes du messages.yml du serveur reprennent le texte du jar. */
-    private YamlConfiguration withDefaults(YamlConfiguration loaded) {
-        try (Reader defaults = new InputStreamReader(getResource(MESSAGES_FILE), StandardCharsets.UTF_8)) {
-            loaded.setDefaults(YamlConfiguration.loadConfiguration(defaults));
-        } catch (IOException | RuntimeException e) {
-            getLogger().warning("messages.yml du jar illisible : " + e.getMessage());
-        }
-        return loaded;
-    }
-
     LogWriter writer() {
         return writer;
     }
 
+    /** config.yml du serveur, complété par les valeurs du jar. */
+    YamlConfiguration settings() {
+        return settings;
+    }
+
     String message(String key) {
-        return ChatColor.translateAlternateColorCodes('&', messages.getString(key, key));
+        String text = messages.getString(key);
+        return ChatColor.translateAlternateColorCodes('&', text == null ? key : text);
     }
 }
