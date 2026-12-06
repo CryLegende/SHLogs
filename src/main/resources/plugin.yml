@@ -1,7 +1,7 @@
 name: SHLogs
 version: '${project.version}'
 main: org.Cry_Legende.sHLogs.SHLogs
-api-version: '1.20'
+api-version: '1.21'
 author: Cry_Legende
 description: Centralise les logs d'actions des plugins du serveur, par plugin et par mois.
 
