@@ -87,6 +87,14 @@ public final class LogWriter {
         return settings.monthFolder().format(LocalDateTime.now());
     }
 
+    DateTimeFormatter monthFormat() {
+        return settings.monthFolder();
+    }
+
+    DateTimeFormatter lineDateFormat() {
+        return settings.lineDate();
+    }
+
     /** Extension des fichiers de log, sans le point. */
     String extension() {
         return settings.extension();

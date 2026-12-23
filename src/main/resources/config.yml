@@ -8,8 +8,12 @@
 #   /shlogs <dossier> <fichier> <message>   Ajoute une ligne dans un fichier de log (console comprise).
 #   /shlogs reload                          Recharge config.yml et messages.yml.
 #   /shlogs list [dossier]                  Liste les dossiers de logs, ou les fichiers du mois en cours d'un dossier.
-#   /shlogs tail <dossier> <fichier> [n]    Affiche les dernières lignes du fichier du mois en cours.
-# « list » et « tail » sont réservés : ils ne peuvent pas servir de nom de dossier dans la première forme.
+#   /shlogs tail <dossier> <fichier> [n] [mois] [p<page>]
+#                                           Les dernières lignes d'un fichier (mois en cours sans mois), pages et mois au clic.
+#   /shlogs search <pseudo> [mois] [p<page>] [mot]
+#                                           Toutes les lignes d'un mois qui citent ce pseudo en entier, tous dossiers réunis,
+#                                           par date ; le mot filtre sur le dossier, le fichier ou le texte.
+# « list », « tail » et « search » sont réservés : ils ne peuvent pas servir de nom de dossier dans la première forme.
 #
 # Permissions (op par défaut) :
 #   shlogs.use           Ajouter une ligne avec /shlogs <dossier> <fichier> <message>.
@@ -17,6 +21,7 @@
 #   shlogs.admin.reload  /shlogs reload
 #   shlogs.admin.list    /shlogs list
 #   shlogs.admin.tail    /shlogs tail
+#   shlogs.admin.search  /shlogs search
 #
 # Un reload relit config.yml et messages.yml ; si l'un des deux est invalide, rien n'est appliqué et le message donne
 # le fichier et l'erreur. Les fichiers de logs ne sont jamais touchés.
@@ -41,3 +46,12 @@ tail-max-lines: 20
 
 # Nombre de lignes affichées par /shlogs tail quand le nombre n'est pas donné.
 tail-default-lines: 10
+
+# Lignes par page de /shlogs search.
+search-page-lines: 20
+
+# Page la plus lointaine qu'on peut demander (au-delà, filtrer par un mot).
+search-max-pages: 200
+
+# Une recherche s'arrête après ce nombre de secondes et le dit (une seule recherche à la fois).
+search-max-seconds: 30

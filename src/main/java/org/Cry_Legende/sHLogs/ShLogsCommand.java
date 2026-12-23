@@ -1,5 +1,10 @@
 package org.Cry_Legende.sHLogs;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -9,20 +14,23 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DateTimeException;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
  * /shlogs <dossier> <fichier> <message>, pour les plugins qui n'ont que des commandes, et les sous-commandes
- * d'administration reload, list et tail.
+ * d'administration reload, list, tail et search.
  */
 final class ShLogsCommand implements CommandExecutor, TabCompleter {
 
@@ -30,13 +38,18 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
     private static final String PERMISSION_RELOAD = "shlogs.admin.reload";
     private static final String PERMISSION_LIST = "shlogs.admin.list";
     private static final String PERMISSION_TAIL = "shlogs.admin.tail";
+    private static final String PERMISSION_SEARCH = "shlogs.admin.search";
+    /** Un pseudo Java ou Bedrock (point devant). */
+    private static final Pattern SEARCH_NAME = Pattern.compile("\\.?[A-Za-z0-9_]{2,16}");
+    private static final Pattern PAGE_ARGUMENT = Pattern.compile("p\\d{1,6}");
 
     private static final int DEFAULT_TAIL_LINES = 10;
     private static final int DEFAULT_TAIL_MAX = 20;
-    /** Fin de fichier lue pour /shlogs tail : les lignes d'un log sont courtes, 256 Kio couvrent largement le maximum. */
-    private static final int TAIL_WINDOW_BYTES = 256 * 1024;
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
 
     private final SHLogs plugin;
+    /** Une recherche lit tous les journaux du mois : une seule à la fois. */
+    private final AtomicBoolean searching = new AtomicBoolean();
 
     ShLogsCommand(SHLogs plugin) {
         this.plugin = plugin;
@@ -67,10 +80,20 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
         if (args.length >= 1 && args[0].equalsIgnoreCase("tail")) {
             if (!sender.hasPermission(PERMISSION_TAIL)) {
                 sender.sendMessage(plugin.message("no-permission"));
-            } else if (args.length < 3 || args.length > 4) {
+            } else if (args.length < 3 || args.length > 6) {
                 sendUsage(sender);
             } else {
-                tail(sender, args[1], args[2], args.length == 4 ? args[3] : null);
+                tail(sender, args[1], args[2], Arrays.copyOfRange(args, 3, args.length));
+            }
+            return true;
+        }
+        if (args.length >= 1 && args[0].equalsIgnoreCase("search")) {
+            if (!sender.hasPermission(PERMISSION_SEARCH)) {
+                sender.sendMessage(plugin.message("no-permission"));
+            } else if (args.length < 2) {
+                sendUsage(sender);
+            } else {
+                search(sender, args[1], Arrays.copyOfRange(args, 2, args.length));
             }
             return true;
         }
@@ -115,6 +138,9 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
         }
         if (sender.hasPermission(PERMISSION_TAIL)) {
             forms.add(plugin.message("usage-forms.tail"));
+        }
+        if (sender.hasPermission(PERMISSION_SEARCH)) {
+            forms.add(plugin.message("usage-forms.search"));
         }
         if (forms.isEmpty()) {
             sender.sendMessage(plugin.message("no-permission"));
@@ -197,62 +223,240 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
         return String.format(Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0)) + " " + plugin.message("size-units.mib");
     }
 
-    /** /shlogs tail <dossier> <fichier> [lignes] : dernières lignes du fichier du mois en cours. */
-    private void tail(CommandSender sender, String folder, String file, String linesArgument) {
+    /** Le mois tapé, tel que ses dossiers sont nommés ; null si ce n'en est pas un (il ne sert alors jamais de chemin). */
+    static String month(DateTimeFormatter format, String typed) {
+        try {
+            String read = format.format(YearMonth.parse(typed, format));
+            return read.equals(typed) && LogWriter.isValidName(typed) ? typed : null;
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    private String month(String typed) {
+        return month(plugin.writer().monthFormat(), typed);
+    }
+
+    /**
+     * /shlogs tail <dossier> <fichier> [lignes] [mois] [p<page>] : les dernières lignes d'un mois, page par page vers le
+     * début du fichier.
+     */
+    private void tail(CommandSender sender, String folder, String file, String[] options) {
         if (!LogWriter.isValidName(folder) || !LogWriter.isValidName(file)) {
             sender.sendMessage(plugin.message("invalid-name"));
             return;
         }
         int max = Math.max(1, plugin.settings().getInt("tail-max-lines", DEFAULT_TAIL_MAX));
         int wanted = plugin.settings().getInt("tail-default-lines", DEFAULT_TAIL_LINES);
-        if (linesArgument != null) {
-            try {
-                wanted = Integer.parseInt(linesArgument);
-            } catch (NumberFormatException e) {
-                sendUsage(sender);
-                return;
+        String month = plugin.writer().currentMonthName();
+        int page = 1;
+        for (String option : options) {
+            if (PAGE_ARGUMENT.matcher(option).matches()) {
+                page = Math.max(1, Integer.parseInt(option.substring(1)));
+            } else if (month(option) != null) {
+                month = option;
+            } else {
+                try {
+                    wanted = Integer.parseInt(option);
+                } catch (NumberFormatException e) {
+                    sendUsage(sender);
+                    return;
+                }
             }
         }
         int count = Math.max(1, Math.min(wanted, max));
         String shown = folder + "/" + file;
+        String chosen = month;
+        int number = page;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            List<String> lines = new ArrayList<>();
-            Path path = plugin.writer().currentMonthFolder(folder).resolve(file + "." + plugin.writer().extension());
+            List<Component> lines = new ArrayList<>();
+            Path path = plugin.getDataFolder().toPath().resolve(folder).resolve(chosen)
+                    .resolve(file + "." + plugin.writer().extension());
+            List<String> months = monthsOf(folder, file);
+            int here = months.indexOf(chosen);
+            String previous = here > 0 ? months.get(here - 1) : here < 0 ? before(months, chosen) : null;
+            String next = here >= 0 && here + 1 < months.size() ? months.get(here + 1) : null;
+            boolean older = false;
             try {
                 if (!Files.isRegularFile(path)) {
-                    lines.add(plugin.message("tail-not-found").replace("%file%", shown));
+                    lines.add(text(plugin.message("tail-not-found").replace("%file%", shown).replace("%month%", chosen)));
                 } else {
-                    List<String> last = lastLines(path, count);
-                    lines.add(plugin.message("tail-header").replace("%file%", shown)
-                            .replace("%count%", String.valueOf(last.size())));
-                    for (String line : last) {
-                        lines.add(plugin.message("tail-line").replace("%line%", line));
+                    LogReader.Page read = LogReader.fromEnd(path, (long) (number - 1) * count, count);
+                    older = read.older();
+                    lines.add(text(plugin.message("tail-header").replace("%file%", shown).replace("%month%", chosen)
+                            .replace("%page%", String.valueOf(number)).replace("%count%", String.valueOf(read.lines().size()))));
+                    for (String line : read.lines()) {
+                        lines.add(text(plugin.message("tail-line").replace("%line%", line)));
                     }
                 }
             } catch (IOException | RuntimeException e) {
                 plugin.getLogger().warning("Lecture de " + path + " impossible : " + e.getMessage());
-                lines.add(plugin.message("tail-error").replace("%file%", shown));
+                lines.add(text(plugin.message("tail-error").replace("%file%", shown)));
+            }
+            String base = "/shlogs tail " + folder + " " + file + " " + count + " ";
+            List<Component> buttons = new ArrayList<>();
+            if (older) {
+                buttons.add(button("page-older", base + chosen + " p" + (number + 1)));
+            }
+            if (number > 1) {
+                buttons.add(button("page-newer", base + chosen + " p" + (number - 1)));
+            }
+            if (previous != null) {
+                buttons.add(button("month-previous", base + previous).replaceText(c -> c.matchLiteral("%month%")
+                        .replacement(previous)));
+            }
+            if (next != null) {
+                buttons.add(button("month-next", base + next).replaceText(c -> c.matchLiteral("%month%").replacement(next)));
+            }
+            if (!buttons.isEmpty() && sender instanceof Player) {
+                lines.add(Component.join(JoinConfiguration.separator(Component.space()), buttons));
             }
             Bukkit.getScheduler().runTask(plugin, () -> lines.forEach(sender::sendMessage));
         });
     }
 
-    /** Dernières lignes d'un fichier UTF-8, lues depuis la fin sans charger le fichier entier. */
-    static List<String> lastLines(Path path, int count) throws IOException {
-        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
-            long length = file.length();
-            int window = (int) Math.min(length, TAIL_WINDOW_BYTES);
-            byte[] buffer = new byte[window];
-            file.seek(length - window);
-            file.readFully(buffer);
-            String text = new String(buffer, StandardCharsets.UTF_8);
-            List<String> lines = new ArrayList<>(Arrays.asList(text.split("\r?\n")));
-            if (length > window && !lines.isEmpty()) {
-                lines.remove(0); // première ligne probablement coupée
+    /** Les mois où ce fichier existe, du plus ancien au plus récent. */
+    private List<String> monthsOf(String folder, String file) {
+        File[] months = plugin.getDataFolder().toPath().resolve(folder).toFile().listFiles(File::isDirectory);
+        List<String> names = new ArrayList<>();
+        if (months != null) {
+            for (File entry : months) {
+                if (month(entry.getName()) != null
+                        && new File(entry, file + "." + plugin.writer().extension()).isFile()) {
+                    names.add(entry.getName());
+                }
             }
-            lines.removeIf(String::isEmpty);
-            return lines.size() <= count ? lines : new ArrayList<>(lines.subList(lines.size() - count, lines.size()));
         }
+        Collections.sort(names);
+        return names;
+    }
+
+    private static String before(List<String> months, String month) {
+        String found = null;
+        for (String name : months) {
+            if (name.compareTo(month) < 0) {
+                found = name;
+            }
+        }
+        return found;
+    }
+
+    /**
+     * /shlogs search <pseudo> [mois] [p<page>] [mot] : toutes les lignes du mois qui citent ce pseudo, tous dossiers
+     * réunis, par date ; la page 1 est la plus récente.
+     */
+    private void search(CommandSender sender, String name, String[] options) {
+        if (!SEARCH_NAME.matcher(name).matches()) {
+            sender.sendMessage(plugin.message("search-invalid-name"));
+            return;
+        }
+        String month = plugin.writer().currentMonthName();
+        int page = 1;
+        List<String> words = new ArrayList<>();
+        for (String option : options) {
+            if (PAGE_ARGUMENT.matcher(option).matches()) {
+                page = Math.max(1, Integer.parseInt(option.substring(1)));
+            } else if (month(option) != null) {
+                month = option;
+            } else {
+                words.add(option);
+            }
+        }
+        if (!searching.compareAndSet(false, true)) {
+            sender.sendMessage(plugin.message("search-busy"));
+            return;
+        }
+        String word = words.isEmpty() ? null : String.join(" ", words);
+        String chosen = month;
+        int size = Math.max(1, plugin.settings().getInt("search-page-lines", 20));
+        int number = Math.min(page, Math.max(1, plugin.settings().getInt("search-max-pages", 200)));
+        long deadline = System.nanoTime() + Math.max(1, plugin.settings().getInt("search-max-seconds", 30)) * 1_000_000_000L;
+        sender.sendMessage(plugin.message("search-started").replace("%name%", name).replace("%month%", chosen));
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            List<Component> lines = new ArrayList<>();
+            try {
+                LogReader.Result result = LogReader.search(plugin.getDataFolder().toPath(), chosen,
+                        plugin.writer().extension(), name, word, plugin.writer().lineDateFormat(), number * size,
+                        () -> plugin.isEnabled() && System.nanoTime() < deadline);
+                lines.addAll(results(sender, result, name, chosen, word, number, size));
+            } catch (IOException | RuntimeException e) {
+                plugin.getLogger().warning("Recherche dans les logs impossible : " + e);
+                lines.add(text(plugin.message("tail-error").replace("%file%", chosen)));
+            } finally {
+                searching.set(false);
+            }
+            if (plugin.isEnabled()) {
+                Bukkit.getScheduler().runTask(plugin, () -> lines.forEach(sender::sendMessage));
+            }
+        });
+    }
+
+    private List<Component> results(CommandSender sender, LogReader.Result result, String name, String month, String word,
+                                    int page, int size) {
+        List<Component> lines = new ArrayList<>();
+        // La page 1 est la fin de la liste
+        int end = Math.max(0, result.hits().size() - (page - 1) * size);
+        int start = Math.max(0, end - size);
+        long pages = Math.max(1, (result.total() + size - 1) / size);
+        if (end == 0) {
+            lines.add(text(plugin.message(word == null ? "search-empty" : "search-empty-word").replace("%name%", name)
+                    .replace("%month%", month).replace("%word%", word == null ? "" : word)));
+        } else {
+            lines.add(text(plugin.message("search-header").replace("%name%", name).replace("%month%", month)
+                    .replace("%total%", String.valueOf(result.total())).replace("%page%", String.valueOf(page))
+                    .replace("%pages%", String.valueOf(pages))));
+            for (LogReader.Hit hit : result.hits().subList(start, end)) {
+                lines.add(text(plugin.message("search-line").replace("%date%", hit.date())
+                        .replace("%file%", hit.source()).replace("%line%", hit.text())));
+            }
+        }
+        if (!result.complete()) {
+            lines.add(text(plugin.message("search-partial")));
+        }
+        if (sender instanceof Player) {
+            String suffix = word == null ? "" : " " + word;
+            String base = "/shlogs search " + name + " ";
+            List<Component> buttons = new ArrayList<>();
+            if (page < pages && page < plugin.settings().getInt("search-max-pages", 200)) {
+                buttons.add(button("page-older", base + month + " p" + (page + 1) + suffix));
+            }
+            if (page > 1) {
+                buttons.add(button("page-newer", base + month + " p" + (page - 1) + suffix));
+            }
+            String previous = shift(month, -1);
+            if (previous != null) {
+                buttons.add(button("month-previous", base + previous + suffix)
+                        .replaceText(c -> c.matchLiteral("%month%").replacement(previous)));
+            }
+            String next = shift(month, 1);
+            if (next != null && month.compareTo(plugin.writer().currentMonthName()) < 0) {
+                buttons.add(button("month-next", base + next + suffix)
+                        .replaceText(c -> c.matchLiteral("%month%").replacement(next)));
+            }
+            if (!buttons.isEmpty()) {
+                lines.add(Component.join(JoinConfiguration.separator(Component.space()), buttons));
+            }
+        }
+        return lines;
+    }
+
+    private String shift(String month, int months) {
+        DateTimeFormatter format = plugin.writer().monthFormat();
+        try {
+            return format.format(YearMonth.parse(month, format).plusMonths(months));
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    private static Component text(String legacy) {
+        return LEGACY.deserialize(legacy);
+    }
+
+    /** Un bouton de messages.yml qui relance la commande au clic. */
+    private Component button(String key, String command) {
+        return text(plugin.message("buttons." + key)).clickEvent(ClickEvent.runCommand(command))
+                .hoverEvent(HoverEvent.showText(Component.text(command)));
     }
 
     @Override
@@ -269,8 +473,21 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
             if (sender.hasPermission(PERMISSION_TAIL)) {
                 completions.add("tail");
             }
+            if (sender.hasPermission(PERMISSION_SEARCH)) {
+                completions.add("search");
+            }
             if (sender.hasPermission(PERMISSION_USE)) {
                 completions.addAll(folderNames());
+            }
+        } else if (args[0].equalsIgnoreCase("search") && sender.hasPermission(PERMISSION_SEARCH)) {
+            if (args.length == 2) {
+                Bukkit.getOnlinePlayers().forEach(p -> completions.add(p.getName()));
+            } else if (args.length == 3) {
+                completions.add(plugin.writer().currentMonthName());
+                String previous = shift(plugin.writer().currentMonthName(), -1);
+                if (previous != null) {
+                    completions.add(previous);
+                }
             }
         } else if (args.length == 2 && args[0].equalsIgnoreCase("list") && sender.hasPermission(PERMISSION_LIST)) {
             completions.addAll(folderNames());
@@ -279,6 +496,8 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
                 completions.addAll(folderNames());
             } else if (args.length == 3 && LogWriter.isValidName(args[1])) {
                 completions.addAll(fileNames(args[1]));
+            } else if (args.length == 5 && LogWriter.isValidName(args[1]) && LogWriter.isValidName(args[2])) {
+                completions.addAll(monthsOf(args[1], args[2]));
             }
         }
         completions.removeIf(name -> !name.toLowerCase(Locale.ROOT).startsWith(typed));

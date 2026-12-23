@@ -8,7 +8,7 @@ description: Centralise les logs d'actions des plugins du serveur, par plugin et
 commands:
   shlogs:
     description: Ajoute une ligne dans un fichier de log, consulte et recharge les logs
-    usage: /<command> <dossier> <fichier> <message> | reload | list [dossier] | tail <dossier> <fichier> [lignes]
+    usage: /<command> <dossier> <fichier> <message> | reload | list [dossier] | tail <dossier> <fichier> [lignes] [mois] | search <pseudo> [mois] [mot]
 
 permissions:
   shlogs.use:
@@ -21,6 +21,7 @@ permissions:
       shlogs.admin.reload: true
       shlogs.admin.list: true
       shlogs.admin.tail: true
+      shlogs.admin.search: true
   shlogs.admin.reload:
     description: Autorise /shlogs reload
     default: op
@@ -29,4 +30,7 @@ permissions:
     default: op
   shlogs.admin.tail:
     description: Autorise /shlogs tail
+    default: op
+  shlogs.admin.search:
+    description: Autorise /shlogs search
     default: op

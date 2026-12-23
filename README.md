@@ -44,19 +44,21 @@ Utilisé sur : **Opale**.
 | `/shlogs <dossier> <fichier> <message>` | — | Ajoute une ligne dans un fichier de log | `shlogs.use` |
 | `/shlogs reload` | — | Recharge `config.yml` et `messages.yml` | `shlogs.admin.reload` |
 | `/shlogs list [dossier]` | — | Liste les dossiers de logs, ou les fichiers du mois en cours d'un dossier | `shlogs.admin.list` |
-| `/shlogs tail <dossier> <fichier> [lignes]` | — | Affiche les dernières lignes du fichier du mois en cours (10 par défaut, `tail-max-lines` au plus) | `shlogs.admin.tail` |
+| `/shlogs tail <dossier> <fichier> [lignes] [mois]` | — | Dernières lignes d'un fichier (10 par défaut, `tail-max-lines` au plus ; mois en cours sans mois), pages et mois au clic | `shlogs.admin.tail` |
+| `/shlogs search <pseudo> [mois] [mot]` | — | Toutes les lignes d'un mois qui citent ce pseudo en entier, tous dossiers réunis, par date ; le mot filtre sur le dossier, le fichier ou le texte. Un ancien pseudo n'est pas suivi | `shlogs.admin.search` |
 
-Le fichier s'écrit sans extension. Une ligne ajoutée depuis la console ne renvoie aucune réponse. `list` et `tail` sont réservés : ils ne peuvent pas servir de nom de dossier avec la première forme. Un reload dont un fichier est invalide ne change rien et donne le fichier et l'erreur. `/shlogs` sans argument affiche une ligne d'usage limitée aux formes autorisées.
+Le fichier s'écrit sans extension. Une ligne ajoutée depuis la console ne renvoie aucune réponse. `list`, `tail` et `search` sont réservés : ils ne peuvent pas servir de nom de dossier avec la première forme. Un reload dont un fichier est invalide ne change rien et donne le fichier et l'erreur. `/shlogs` sans argument affiche une ligne d'usage limitée aux formes autorisées.
 
 ## Permissions
 
 | Permission | Description | Par défaut |
 |---|---|---|
 | `shlogs.use` | Autorise l'ajout d'une ligne avec `/shlogs <dossier> <fichier> <message>` | `op` |
-| `shlogs.admin` | Toutes les sous-commandes d'administration (parent de `shlogs.admin.reload`, `.list`, `.tail`) | `op` |
+| `shlogs.admin` | Toutes les sous-commandes d'administration (parent de `shlogs.admin.reload`, `.list`, `.tail`, `.search`) | `op` |
 | `shlogs.admin.reload` | Autorise `/shlogs reload` | `op` |
 | `shlogs.admin.list` | Autorise `/shlogs list` | `op` |
 | `shlogs.admin.tail` | Autorise `/shlogs tail` | `op` |
+| `shlogs.admin.search` | Autorise `/shlogs search` | `op` |
 
 ## API
 
@@ -118,6 +120,9 @@ Options de `config.yml` :
 | `max-pending-lines` | Lignes en attente au-delà desquelles les nouvelles sont ignorées |
 | `shutdown-timeout-seconds` | Secondes laissées aux écritures pendant l'arrêt |
 | `tail-max-lines` | Nombre maximal de lignes affichées par `/shlogs tail` |
+| `search-page-lines` | Lignes par page de `/shlogs search` |
+| `search-max-pages` | Page la plus lointaine |
+| `search-max-seconds` | Temps au bout duquel une recherche s'arrête (une seule à la fois) |
 
 ## Compilation
 

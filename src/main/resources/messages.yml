@@ -1,6 +1,6 @@
 # Messages de SHLogs. Codes couleur avec '&'.
 # Variables : %file% (dossier/fichier ou fichier), %subcommands% (formes d'usage autorisées), %folder%, %month%,
-# %count%, %names%, %size%, %line%, %error%.
+# %count%, %names%, %size%, %line%, %error%, %name%, %word%, %total%, %page%, %pages%, %date%.
 
 usage: "&7&l« &c&lSH &8&l» &7Usage : &c/shlogs <dossier> <fichier> <message>&7."
 usage-list: "&7&l« &c&lSH &8&l» &7Usage : &c/shlogs &7%subcommands%&7."
@@ -9,7 +9,8 @@ usage-forms:
   write: "<dossier> <fichier> <message>"
   reload: "reload"
   list: "list [dossier]"
-  tail: "tail <dossier> <fichier> [lignes]"
+  tail: "tail <dossier> <fichier> [lignes] [mois]"
+  search: "search <pseudo> [mois] [mot]"
   # Placé entre deux formes.
   separator: " &8|&7 "
 no-permission: "&7&l« &c&lSH &8&l» &7Vous n'avez pas la &cpermission &7d'utiliser cette commande."
@@ -30,7 +31,22 @@ size-units:
   kib: "Kio"
   mib: "Mio"
 
-tail-header: "&7&l« &e&lSH &8&l» &e%file% &7(&e%count% &7dernières lignes) :"
+tail-header: "&7&l« &e&lSH &8&l» &e%file% &8• &7%month%, page &e%page% &7(&e%count% &7lignes)"
 tail-line: "&8• &7%line%"
-tail-not-found: "&7&l« &c&lSH &8&l» &7Aucun fichier &c%file% &7pour le mois en cours."
+tail-not-found: "&7&l« &c&lSH &8&l» &7Aucun fichier &c%file% &7pour &c%month%&7."
 tail-error: "&7&l« &c&lSH &8&l» &7Lecture de &c%file% &7impossible."
+
+search-started: "&7&l« &e&lSH &8&l» &7Recherche de &e%name% &7dans &e%month%&7..."
+search-header: "&7&l« &e&lSH &8&l» &e%name% &8• &7%month%, &e%total% &7lignes, page &e%page%&7/&e%pages%"
+search-line: "&8%date% &6%file% &7%line%"
+search-empty: "&7&l« &e&lSH &8&l» &7Aucune ligne sur &e%name% &7en &e%month%&7."
+search-empty-word: "&7&l« &e&lSH &8&l» &7Aucune ligne sur &e%name% &7avec &e%word% &7en &e%month%&7."
+search-partial: "&7&l« &6&lSH &8&l» &7Recherche &6arrêtée &7avant la fin : ajoutez un mot pour la réduire."
+search-busy: "&7&l« &6&lSH &8&l» &7Une autre recherche est &6en cours&7, réessayez."
+search-invalid-name: "&7&l« &c&lSH &8&l» &7Pseudo &cinvalide&7."
+# Boutons sous /shlogs tail et /shlogs search. %month% : le mois ouvert au clic.
+buttons:
+  page-older: "&e[Plus anciennes]"
+  page-newer: "&e[Plus récentes]"
+  month-previous: "&6[%month%]"
+  month-next: "&6[%month%]"
