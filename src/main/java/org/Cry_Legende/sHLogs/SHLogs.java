@@ -1,6 +1,8 @@
 package org.Cry_Legende.sHLogs;
 
 import org.Cry_Legende.sHLogs.api.SHLogsAPI;
+import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.Socle;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
@@ -24,6 +26,7 @@ public class SHLogs extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        Socle.demarrer(this);
         settings = readAtStartup(CONFIG_FILE);
         messages = readAtStartup(MESSAGES_FILE);
 
