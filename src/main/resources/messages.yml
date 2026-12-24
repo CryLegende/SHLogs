@@ -40,7 +40,7 @@ search-header: "&7&l« &e&lSH &8&l» &e%name% &8• &7%month%, &e%total% &7ligne
 search-line: "&8%date% &6%file% &7%line%"
 search-empty: "&7&l« &e&lSH &8&l» &7Aucune ligne sur &e%name% &7en &e%month%&7."
 search-empty-word: "&7&l« &e&lSH &8&l» &7Aucune ligne sur &e%name% &7avec &e%word% &7en &e%month%&7."
-search-partial: "&7&l« &6&lSH &8&l» &7Recherche &6arrêtée &7avant la fin : ajoutez un mot pour la réduire."
+search-partial: "&7&l« &6&lSH &8&l» &7Recherche &6arrêtée &7avant la fin, trop de lignes ce mois-là : la liste est incomplète."
 search-busy: "&7&l« &6&lSH &8&l» &7Une autre recherche est &6en cours&7, réessayez."
 search-invalid-name: "&7&l« &c&lSH &8&l» &7Pseudo &cinvalide&7."
 # Boutons sous /shlogs tail et /shlogs search. %month% : le mois ouvert au clic.
