@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -25,7 +26,8 @@ import java.util.regex.Pattern;
 public final class LogWriter {
 
     private static final Pattern COLOR_CODES = Pattern.compile("§[0-9a-fA-Fk-oK-OrRxX]");
-    private static final Pattern CONTROL_CHARS = Pattern.compile("\\p{Cntrl}+");
+    /** Retours à la ligne compris, ceux d'Unicode aussi : un texte de joueur ne fait jamais deux lignes. */
+    private static final Pattern CONTROL_CHARS = Pattern.compile("[\\p{Cc}\\p{Zl}\\p{Zp}]+");
     private static final int MAX_BATCH = 4096;
     private static final long DROP_WARNING_INTERVAL_MS = 60_000L;
 
@@ -53,19 +55,39 @@ public final class LogWriter {
     }
 
     void configure(FileConfiguration config) {
+        String extension = config.getString("file-extension", "yml");
+        if (!isValidName(extension)) {
+            plugin.getLogger().warning("file-extension invalide (« " + extension + " »), yml utilisé.");
+            extension = "yml";
+        }
         settings = new Settings(
-                formatter(config.getString("line-date-format"), "dd/MM/yyyy HH:mm:ss"),
-                formatter(config.getString("month-folder-format"), "yyyy-MM"),
-                config.getString("file-extension", "yml"),
+                formatter(config, "line-date-format", "dd/MM/yyyy HH:mm:ss", false),
+                formatter(config, "month-folder-format", "yyyy-MM", true),
+                extension,
                 config.getInt("max-pending-lines", 100_000));
     }
 
-    private DateTimeFormatter formatter(String pattern, String fallback) {
-        try {
-            return DateTimeFormatter.ofPattern(pattern == null ? fallback : pattern);
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Format de date invalide : " + pattern + ", utilisation de " + fallback);
+    private DateTimeFormatter formatter(FileConfiguration config, String option, String fallback, boolean folder) {
+        String pattern = config.getString(option, fallback);
+        DateTimeFormatter formatter = formatter(pattern, folder);
+        if (formatter == null) {
+            plugin.getLogger().warning(option + " invalide (« " + pattern + " »), " + fallback + " utilisé.");
             return DateTimeFormatter.ofPattern(fallback);
+        }
+        return formatter;
+    }
+
+    /**
+     * Le format, essayé tout de suite ; null s'il ne sait pas écrire une date et une heure (« VV » demande un fuseau), ou un
+     * nom de dossier (« yyyy/MM »). Un format refusé seulement au moment d'écrire perdrait chaque ligne.
+     */
+    static DateTimeFormatter formatter(String pattern, boolean folder) {
+        try {
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(pattern);
+            String written = formatter.format(LocalDateTime.now());
+            return folder && !isValidName(written) ? null : formatter;
+        } catch (IllegalArgumentException | DateTimeException e) {
+            return null;
         }
     }
 
@@ -132,9 +154,10 @@ public final class LogWriter {
                 queue.drainTo(batch, MAX_BATCH);
                 try {
                     write(batch);
-                } catch (RuntimeException e) {
-                    // Un format de date refusé ne doit pas arrêter le thread : les lignes suivantes restent écrites
+                } catch (Throwable e) {
+                    // Rien ne doit arrêter ce fil : les lignes suivantes restent écrites, celles-ci passent dans la console
                     plugin.getLogger().severe("Écriture de " + batch.size() + " lignes impossible : " + e);
+                    batch.forEach(entry -> plugin.getLogger().severe(entry.folder() + "/" + entry.file() + " : " + clean(entry.message())));
                 }
                 batch.clear();
             } catch (InterruptedException e) {
@@ -169,7 +192,7 @@ public final class LogWriter {
         }
     }
 
-    private static String clean(String message) {
+    static String clean(String message) {
         String withoutColors = COLOR_CODES.matcher(message).replaceAll("");
         return CONTROL_CHARS.matcher(withoutColors).replaceAll(" ").strip();
     }
