@@ -2,7 +2,6 @@
 # Variables : %file% (dossier/fichier ou fichier), %subcommands% (formes d'usage autorisées), %folder%, %month%,
 # %count%, %names%, %size%, %line%, %error%, %name%, %word%, %total%, %page%, %pages%, %date%.
 
-usage: "&7&l« &c&lSH &8&l» &7Usage : &c/shlogs <dossier> <fichier> <message>&7."
 usage-list: "&7&l« &c&lSH &8&l» &7Usage : &c/shlogs &7%subcommands%&7."
 # Formes de la commande insérées dans %subcommands%, selon les permissions de celui qui l'a tapée.
 usage-forms:

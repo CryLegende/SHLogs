@@ -1,9 +1,9 @@
 package org.Cry_Legende.sHLogs;
 
 import org.Cry_Legende.sHLogs.api.SHLogsAPI;
+import org.Cry_Legende.socle.Couleurs;
 import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.socle.Socle;
-import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -37,6 +37,7 @@ public class SHLogs extends JavaPlugin {
         PluginCommand shlogs = getCommand("shlogs");
         shlogs.setExecutor(command);
         shlogs.setTabCompleter(command);
+        getServer().getPluginManager().registerEvents(command, this);
     }
 
     @Override
@@ -116,6 +117,6 @@ public class SHLogs extends JavaPlugin {
 
     String message(String key) {
         String text = messages.getString(key);
-        return ChatColor.translateAlternateColorCodes('&', text == null ? key : text);
+        return Couleurs.codes(text == null ? key : text);
     }
 }

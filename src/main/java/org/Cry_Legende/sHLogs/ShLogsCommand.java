@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHLogs;
 
+import com.destroystokyo.paper.event.server.AsyncTabCompleteEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.event.ClickEvent;
@@ -11,6 +12,8 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 
 import java.io.File;
 import java.io.IOException;
@@ -32,7 +35,7 @@ import java.util.stream.Stream;
  * /shlogs <dossier> <fichier> <message>, pour les plugins qui n'ont que des commandes, et les sous-commandes
  * d'administration reload, list, tail et search.
  */
-final class ShLogsCommand implements CommandExecutor, TabCompleter {
+final class ShLogsCommand implements CommandExecutor, TabCompleter, Listener {
 
     private static final String PERMISSION_USE = "shlogs.use";
     private static final String PERMISSION_RELOAD = "shlogs.admin.reload";
@@ -459,8 +462,33 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
                 .hoverEvent(HoverEvent.showText(Component.text(command)));
     }
 
+    /**
+     * Les propositions se lisent dans les dossiers des journaux : elles sont préparées ici, sur le fil de la complétion, et le
+     * serveur n'appelle alors plus {@link #onTabComplete} sur celui du jeu.
+     */
+    @EventHandler(ignoreCancelled = true)
+    public void onAsyncTab(AsyncTabCompleteEvent event) {
+        String[] args = event.isCommand() && !event.isHandled() ? arguments(event.getBuffer()) : null;
+        if (args != null) {
+            event.setCompletions(complete(event.getSender(), args));
+            event.setHandled(true);
+        }
+    }
+
+    /** Les mots après /shlogs, le dernier étant celui qu'on tape ; null pour une autre commande. */
+    static String[] arguments(String buffer) {
+        String[] words = (buffer.startsWith("/") ? buffer.substring(1) : buffer).split(" ", -1);
+        String label = words[0].toLowerCase(Locale.ROOT);
+        return words.length > 1 && (label.equals("shlogs") || label.equals("shlogs:shlogs"))
+                ? Arrays.copyOfRange(words, 1, words.length) : null;
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        return complete(sender, args);
+    }
+
+    private List<String> complete(CommandSender sender, String[] args) {
         String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
         List<String> completions = new ArrayList<>();
         if (args.length == 1) {
@@ -481,7 +509,11 @@ final class ShLogsCommand implements CommandExecutor, TabCompleter {
             }
         } else if (args[0].equalsIgnoreCase("search") && sender.hasPermission(PERMISSION_SEARCH)) {
             if (args.length == 2) {
-                Bukkit.getOnlinePlayers().forEach(p -> completions.add(p.getName()));
+                for (Player online : Bukkit.getOnlinePlayers()) {
+                    if (!(sender instanceof Player viewer) || viewer.canSee(online)) {
+                        completions.add(online.getName());
+                    }
+                }
             } else if (args.length == 3) {
                 completions.add(plugin.writer().currentMonthName());
                 String previous = shift(plugin.writer().currentMonthName(), -1);
